@@ -1,10 +1,4 @@
-"""PHASE 1 - Khám phá dữ liệu (EDA). Chạy: python src/eda.py
 
-Ghi chú phương pháp:
-- EDA mang tính MÔ TẢ trên dữ liệu thô để hiểu phân phối, dữ liệu thiếu và tương quan.
-- Không học tham số mô hình/tiền xử lý ở đây; mọi bước học tham số nằm trong
-  Pipeline ở preprocessing.py và chỉ fit trên Train.
-"""
 import sys
 import warnings
 
@@ -37,7 +31,7 @@ COLOR_TEXT = "#2b2b2b"
 COLOR_MUTED = "#6b6b6b"
 LABELS = {0: "<=50K", 1: ">50K"}
 
-# Cấu hình vẽ cho 5 biểu đồ tỷ lệ >50K theo từng thuộc tính phân loại (06a..06e)
+
 RATE_PLOT_SPECS = [
     ("06a_marital_status.png", "marital.status", "Tình trạng hôn nhân và tỷ lệ >50K"),
     ("06b_relationship.png", "relationship", "Quan hệ trong hộ gia đình và tỷ lệ >50K"),
@@ -73,12 +67,12 @@ def _save_fig(fig, filename: str) -> None:
     plt.close(fig)
 
 
-# ========================== PHẦN 1: TÍNH BẢNG THỐNG KÊ ==========================
+
 def basic_tables(raw: pd.DataFrame, df: pd.DataFrame) -> dict:
-    """Tính bảng tổng quan cột, phân phối nhãn, thống kê số, missing và trùng lặp."""
+
     TABLE_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Tổng quan kiểu dữ liệu và giá trị '?'
+
     stripped_raw = raw.astype(str).apply(lambda col: col.str.strip())
     info = pd.DataFrame({
         "dtype": raw.dtypes.astype(str),
@@ -89,12 +83,12 @@ def basic_tables(raw: pd.DataFrame, df: pd.DataFrame) -> dict:
     info["pct_question_mark"] = (100 * info["n_question_mark"] / len(raw)).round(2)
     info.to_csv(TABLE_DIR / "columns_overview.csv")
 
-    # 2. Phân phối nhãn <=50K / >50K
+
     label_dist = df[TARGET].map(LABELS).value_counts().rename("count").to_frame()
     label_dist["pct"] = (100 * label_dist["count"] / len(df)).round(2)
     label_dist.to_csv(TABLE_DIR / "label_distribution.csv")
 
-    # 3. Thống kê các cột số (kèm độ lệch skew và tỷ lệ giá trị 0)
+
     num_desc = df[NUMERIC_FEATURES].describe().T
     num_desc["skew"] = df[NUMERIC_FEATURES].skew()
     num_desc["pct_zero"] = (100 * (df[NUMERIC_FEATURES] == 0).mean()).round(2)
@@ -104,7 +98,7 @@ def basic_tables(raw: pd.DataFrame, df: pd.DataFrame) -> dict:
     by_class.columns = [LABELS[c] for c in by_class.columns]
     by_class.round(2).to_csv(TABLE_DIR / "numeric_by_class.csv")
 
-    # 4. So sánh tỷ lệ >50K giữa nhóm có '?' và nhóm không có '?'
+
     has_missing = df[["workclass", "occupation", "native.country"]].isna().any(axis=1)
     miss_summary = pd.DataFrame({
         "n_rows": [int(has_missing.sum()), int((~has_missing).sum())],
@@ -130,7 +124,7 @@ def basic_tables(raw: pd.DataFrame, df: pd.DataFrame) -> dict:
 
 
 def category_rates(df: pd.DataFrame) -> pd.DataFrame:
-    """Tính tỷ lệ thu nhập >50K theo từng giá trị của mỗi cột phân loại."""
+
     rows = []
     for col in CATEGORICAL_FEATURES + ["education"]:
         filled_col = df[col].fillna("Unknown")
@@ -149,14 +143,7 @@ def category_rates(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def cramers_v(x, y) -> float:
-    """Tính Cramér's V (hiệu chỉnh độ chệch Bergsma 2013) giữa hai biến phân loại.
 
-    - Cramér's V nhận giá trị trong [0, 1] (0 = độc lập hoàn toàn, 1 = liên kết tuyệt đối).
-    - Bản gốc (chi2 / n) thường bị ước lượng cao giả tạo khi bảng tần số có nhiều hạng mục;
-      hiệu chỉnh Bergsma (2013) trừ phần bậc tự do kỳ vọng (k-1)(r-1)/(n-1) để giảm chệch.
-    - Lưu ý: ở đây tính trên phân phối chung (không tách theo lớp y), nên giá trị cao
-      (như relationship-sex = 0.649) là dấu hiệu cảnh báo cho giả định độc lập của Naive Bayes.
-    """
     table = pd.crosstab(x, y)
     chi2_stat = chi2_contingency(table, correction=False)[0]
     n_samples = table.values.sum()
@@ -170,17 +157,17 @@ def cramers_v(x, y) -> float:
 
 
 def associations(df: pd.DataFrame):
-    """Đo mức liên hệ giữa các đặc trưng và nhãn (Pearson, Spearman, Cramér's V, MI)."""
+
     cat_cols = CATEGORICAL_FEATURES + ["education"]
     filled_cats = df[cat_cols].fillna("Unknown")
 
-    # 1. Tương quan giữa các cột số và nhãn
+
     pearson = df[NUMERIC_FEATURES + [TARGET]].corr(method="pearson")
     spearman = df[NUMERIC_FEATURES + [TARGET]].corr(method="spearman")
     pearson.round(3).to_csv(TABLE_DIR / "corr_pearson.csv")
     spearman.round(3).to_csv(TABLE_DIR / "corr_spearman.csv")
 
-    # 2. Ma trận Cramér's V giữa các cột phân loại và nhãn
+
     cv_cols = cat_cols + [TARGET]
     cv_matrix = pd.DataFrame(index=cv_cols, columns=cv_cols, dtype=float)
     for col_a in cv_cols:
@@ -193,9 +180,9 @@ def associations(df: pd.DataFrame):
             cv_matrix.loc[col_a, col_b] = cramers_v(series_a, series_b)
     cv_matrix.round(3).to_csv(TABLE_DIR / "cramers_v.csv")
 
-    # 3. Mutual Information với nhãn: đo lượng thông tin chia sẻ (nats) theo cả quan hệ phi tuyến.
-    #    - discrete_features=True cho cột phân loại để ước lượng trực tiếp bằng tần suất rời rạc,
-    #      còn cột số dùng ước lượng k-NN liên tục (cố định random_state=42 để tái lập).
+
+
+
     encoded_cats = pd.DataFrame(
         OrdinalEncoder().fit_transform(filled_cats),
         columns=cat_cols,
@@ -216,7 +203,7 @@ def associations(df: pd.DataFrame):
     return pearson, spearman, cv_matrix, mi
 
 
-# ========================== PHẦN 2: VẼ BIỂU ĐỒ ===============================
+
 def plot_income(df: pd.DataFrame) -> None:
     counts = df[TARGET].value_counts().sort_index()
     fig, ax = plt.subplots(figsize=(6, 3.2))
@@ -263,7 +250,7 @@ def plot_numeric_by_class(df: pd.DataFrame, col: str, fname: str, title: str, bi
 
 
 def plot_rate_bar(rates: pd.DataFrame, feature: str, fname: str, title: str) -> None:
-    """Vẽ biểu đồ cột ngang hiển thị tỷ lệ >50K theo từng hạng mục."""
+
     subset = rates[rates.feature == feature].sort_values("rate_gt50K")
     fig, ax = plt.subplots(figsize=(7.5, 0.32 * len(subset) + 1.2))
     ax.barh(subset["category"].astype(str), 100 * subset["rate_gt50K"], color=COLOR_HIGH, height=0.6)
@@ -381,9 +368,9 @@ def plot_mi(mi: pd.Series) -> None:
     _save_fig(fig, "10_mutual_information.png")
 
 
-# ========================== PHẦN 3: ĐIỀU PHỐI CHÍNH ===========================
+
 def run() -> dict:
-    """Chạy toàn bộ EDA: tính bảng CSV, vẽ 14 hình và trả về dict kết quả."""
+
     raw = load_raw()
     df = clean(raw)
 

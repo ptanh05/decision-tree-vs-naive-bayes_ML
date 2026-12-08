@@ -1,15 +1,4 @@
-"""PHASE 4 – Lựa chọn siêu tham số trên VALIDATION (không dùng Test).
 
-Chạy (từ thư mục gốc dự án):
-    python src/tuning.py            # chạy mới; kết quả cũ (nếu có) được lưu sang archive/
-    python src/tuning.py --resume   # tiếp tục từ checkpoint
-
-Quy tắc:
-- Mỗi cấu hình: fit pipeline trên TRAIN, đánh giá trên VALIDATION.
-- Ngưỡng phân loại cố định 0.5; tiêu chí chọn: F1 lớp >50K (pos_label=1).
-- Phá hòa: F1 giảm dần -> PR-AUC giảm dần -> mô hình đơn giản hơn (DT: ít lá hơn) -> config_id.
-- Tập Test bị loại khỏi bộ nhớ ngay sau khi chia; module này không bao giờ chạm vào Test.
-"""
 import argparse
 import json
 import logging
@@ -58,7 +47,7 @@ COLORS = {
 log = logging.getLogger("phase4")
 
 
-# ========================== HÀM HỖ TRỢ CƠ BẢN =================================
+
 def setup_logging(timestamp: str) -> None:
     for d in DIRS.values():
         d.mkdir(parents=True, exist_ok=True)
@@ -74,7 +63,7 @@ def setup_logging(timestamp: str) -> None:
 
 
 def archive_old_results(timestamp: str, resume: bool) -> None:
-    """Chuyển file CSV tuning cũ sang archive/<timestamp>/ để không ghi đè."""
+
     if resume or not DIRS["metrics"].exists():
         return
     old_files = list(DIRS["metrics"].glob("*_validation_grid*.csv"))
@@ -116,9 +105,9 @@ def evaluate(model, X, y):
     return metrics, pred, score, predict_time
 
 
-# ========================== GRID SEARCH & XẾP HẠNG ============================
+
 def evaluate_single_config(name: str, build_fn, config_id: int, cfg: dict, Xtr, ytr, Xv, yv) -> dict:
-    """Huấn luyện 1 cấu hình trên Train và chấm điểm trên Validation."""
+
     model = build_fn(**cfg)
     t0 = time.perf_counter()
     model.fit(Xtr, ytr)
@@ -148,7 +137,7 @@ def evaluate_single_config(name: str, build_fn, config_id: int, cfg: dict, Xtr, 
 
 
 def rank_grid(name: str, grid: pd.DataFrame) -> pd.DataFrame:
-    """Xếp hạng các cấu hình theo val_f1 giảm dần, phá hòa bằng val_pr_auc và độ đơn giản."""
+
     sort_cols = ["val_f1", "val_pr_auc"]
     ascending = [False, False]
     if name == "DecisionTree":
@@ -164,7 +153,7 @@ def rank_grid(name: str, grid: pd.DataFrame) -> pd.DataFrame:
 
 
 def run_grid(name: str, Xtr, ytr, Xv, yv, resume: bool) -> pd.DataFrame:
-    """Chạy toàn bộ lưới siêu tham số cho 1 mô hình (hỗ trợ resume checkpoint)."""
+
     role, build_fn, get_configs = MODELS[name]
     grid_path = DIRS["metrics"] / f"{name}_validation_grid.csv"
 
@@ -200,7 +189,7 @@ def run_grid(name: str, Xtr, ytr, Xv, yv, resume: bool) -> pd.DataFrame:
 
 
 def time_repeated(build_fn, cfg: dict, Xtr, ytr, Xv, n_runs: int = 5) -> tuple[float, float]:
-    """Đo lại thời gian fit/predict n lần rồi lấy trung vị cho ổn định."""
+
     fit_times, pred_times = [], []
     for _ in range(n_runs):
         model = build_fn(**cfg)
@@ -216,7 +205,7 @@ def time_repeated(build_fn, cfg: dict, Xtr, ytr, Xv, n_runs: int = 5) -> tuple[f
     return float(np.median(fit_times)), float(np.median(pred_times))
 
 
-# ========================== VẼ BIỂU ĐỒ VALIDATION =============================
+
 def plot_cm(name: str, y_true, y_pred) -> None:
     fig, ax = plt.subplots(figsize=(4.2, 3.8))
     cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
@@ -255,7 +244,7 @@ def plot_curves(scores: dict, y_true) -> None:
 
 
 def plot_dt_depth(grid: pd.DataFrame) -> None:
-    """Vẽ F1 Train vs Validation theo max_depth để quan sát overfitting của Decision Tree."""
+
     df = grid.copy()
     df["depth_label"] = df["param_max_depth"].fillna(-1).astype(int)
     best_by_depth = (
@@ -375,9 +364,9 @@ def plot_comparison(cmp_df: pd.DataFrame) -> None:
     plt.close(fig)
 
 
-# ========================== LUỒNG CHÍNH PHASE 4 ===============================
+
 def select_and_verify_best(name: str, grid: pd.DataFrame, Xtr, ytr, Xv, yv) -> dict:
-    """Lấy cấu hình đứng đầu, kiểm tra tái lập, lưu model tốt nhất trên Train."""
+
     role, build_fn, _ = MODELS[name]
     top = grid.iloc[0]
     cfg = json.loads(top["config"])
@@ -385,7 +374,7 @@ def select_and_verify_best(name: str, grid: pd.DataFrame, Xtr, ytr, Xv, yv) -> d
     model = build_fn(**cfg).fit(Xtr, ytr)
     val_metrics, pred, score, _ = evaluate(model, Xv, yv)
 
-    # Kiểm tra tái lập: fit lại một lần nữa phải ra dự đoán và metric giống hệt
+
     model_check = build_fn(**cfg).fit(Xtr, ytr)
     assert np.array_equal(pred, model_check.predict(Xv)), f"{name}: dự đoán không tái lập"
     assert np.allclose(score, positive_proba(model_check, Xv), rtol=0, atol=1e-12), f"{name}: xác suất không tái lập"
@@ -450,7 +439,7 @@ def main() -> None:
     log.info("Môi trường: " + json.dumps(env, ensure_ascii=False))
 
     splits = get_splits()
-    n_test = len(splits.pop("test"))  # BẢO VỆ TEST: loại khỏi bộ nhớ ngay lập tức
+    n_test = len(splits.pop("test"))
     assert set(splits) == {"train", "val"}
 
     Xtr, ytr = xy(splits["train"])
@@ -467,7 +456,7 @@ def main() -> None:
         scores[name] = outcome["score"]
         preds[name] = outcome["pred"]
 
-    # Thêm dòng mốc tham chiếu "luôn đoán <=50K"
+
     cmp_df = pd.DataFrame(comparison_rows).T
     always_zero = np.zeros(len(yv), dtype=int)
     ref_metrics = compute_metrics(yv, always_zero, np.zeros(len(yv)))

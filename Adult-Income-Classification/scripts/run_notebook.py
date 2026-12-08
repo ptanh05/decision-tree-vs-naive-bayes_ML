@@ -1,8 +1,4 @@
-"""Chạy notebook tại chỗ bằng nbclient (thay cho `jupyter nbconvert`, vốn bị
-Windows Application Control chặn trên máy này).
 
-Cách dùng (từ thư mục gốc dự án):  python scripts/run_notebook.py notebooks/02_Preprocessing.ipynb
-"""
 import sys
 from pathlib import Path
 

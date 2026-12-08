@@ -1,5 +1,4 @@
-"""Chuyển BAO_CAO_CUOI_KY_ML.md sang .docx (python-docx) và kiểm tra hash artifact.
-Chỉ đọc kết quả thực nghiệm; không fit/predict; không sửa file cũ."""
+
 import hashlib, json, re
 from pathlib import Path
 from docx import Document
@@ -15,7 +14,7 @@ doc.styles["Normal"].font.size = Pt(13)
 
 
 def add_runs(par, text):
-    # **bold**, *italic*, `code`
+
     for tok in re.split(r"(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)", text):
         if not tok:
             continue
@@ -75,7 +74,7 @@ out = HERE / "BAO_CAO_CUOI_KY_ML.docx"
 doc.save(out)
 print("Đã ghi", out)
 
-# Kiểm tra bất biến của artifact
+
 man = json.loads((ROOT / "results/reports/final_audit/audit_manifest.json").read_text(encoding="utf-8"))
 res = []
 for rel, h0 in man["frozen_artifact_sha256"].items():

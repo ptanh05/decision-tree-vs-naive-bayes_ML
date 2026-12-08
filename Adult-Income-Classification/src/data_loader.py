@@ -1,11 +1,4 @@
-"""Đọc dữ liệu thô và chia Train / Validation / Test (70/15/15, stratified theo nhóm, seed 42).
 
-Lưu ý quan trọng:
-- Bước làm sạch ở đây chỉ gồm các phép biến đổi KHÔNG học tham số
-  (xóa khoảng trắng thừa, đổi '?' -> NaN, mã hóa nhãn).
-- Mọi bước có học tham số (imputer, encoder, discretizer) nằm trong Pipeline
-  ở preprocessing.py và chỉ được fit trên Train (hoặc Train+Val khi refit).
-"""
 from pathlib import Path
 
 import numpy as np
@@ -41,21 +34,21 @@ CATEGORICAL_FEATURES = [
     "native.country",
 ]
 
-# Bỏ cột 'education' vì ánh xạ 1-1 với 'education.num' (tránh trùng lặp thông tin).
+
 DROPPED_FEATURES = ["education"]
 
-N_FOLDS = 20               # Mỗi fold chiếm ~5% dữ liệu
-TEST_FOLDS = (0, 1, 2)     # 3 fold = 15% cho Test
-VAL_FOLDS = (3, 4, 5)      # 3 fold = 15% cho Validation (14 fold còn lại = 70% cho Train)
+N_FOLDS = 20
+TEST_FOLDS = (0, 1, 2)
+VAL_FOLDS = (3, 4, 5)
 
 
 def load_raw(path: Path = RAW_PATH) -> pd.DataFrame:
-    """Đọc file CSV gốc, không chỉnh sửa file trên đĩa."""
+
     return pd.read_csv(path)
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Làm sạch không học tham số: strip khoảng trắng, '?' -> NaN, nhãn -> 0/1."""
+
     cleaned = df.copy()
 
     for col in cleaned.select_dtypes(include=["object", "string"]).columns:
@@ -73,23 +66,14 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def duplicate_group_ids(df: pd.DataFrame) -> pd.Series:
-    """Gán ID nhóm cho các dòng giống hệt nhau ở cả 15 cột (kể cả nhãn).
 
-    Mỗi dòng duy nhất là một nhóm 1 phần tử; các dòng trùng nhau có chung ID
-    để đảm bảo khi chia tập chúng luôn nằm cùng một chỗ.
-    """
     row_signature = df.fillna("?").astype(str).agg("|".join, axis=1)
     group_ids, _ = pd.factorize(row_signature)
     return pd.Series(group_ids, index=df.index, name="dup_group")
 
 
 def split_data(df: pd.DataFrame, random_state: int = RANDOM_STATE) -> dict:
-    """Chia dữ liệu thành Train / Validation / Test (~70/15/15) có phân tầng theo nhóm.
 
-    Dùng StratifiedGroupKFold(20 fold, shuffle, seed 42):
-    - Các bản ghi trùng lặp luôn nằm trọn trong cùng một fold.
-    - Fold 0-2 -> Test, fold 3-5 -> Validation, fold 6-19 -> Train.
-    """
     groups = duplicate_group_ids(df)
     splitter = StratifiedGroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=random_state)
 
@@ -109,7 +93,7 @@ def split_data(df: pd.DataFrame, random_state: int = RANDOM_STATE) -> dict:
 
 
 def split_data_legacy(df: pd.DataFrame, random_state: int = RANDOM_STATE) -> dict:
-    """[Cũ - chỉ dùng để đối chiếu] Chia 2 bước train_test_split, không xét nhóm trùng."""
+
     rest, test = train_test_split(
         df,
         test_size=TEST_SIZE,
@@ -127,13 +111,13 @@ def split_data_legacy(df: pd.DataFrame, random_state: int = RANDOM_STATE) -> dic
 
 
 def xy(part: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
-    """Tách ma trận đặc trưng X (13 cột được dùng) và nhãn y."""
+
     feature_cols = NUMERIC_FEATURES + CATEGORICAL_FEATURES
     return part[feature_cols], part[TARGET]
 
 
 def split_summary(splits: dict) -> pd.DataFrame:
-    """Tạo bảng thống kê số lượng mẫu và tỷ lệ lớp >50K của từng tập."""
+
     total_rows = sum(len(part) for part in splits.values())
     rows = []
 
@@ -153,7 +137,7 @@ def split_summary(splits: dict) -> pd.DataFrame:
 
 
 def save_splits(splits: dict, out_dir: Path = PROCESSED_DIR) -> pd.DataFrame:
-    """Lưu chỉ số dòng của từng tập (split_indices.csv) và bảng tóm tắt (split_summary.csv)."""
+
     out_dir.mkdir(parents=True, exist_ok=True)
 
     full_df = pd.concat(splits.values()).sort_index()
@@ -176,7 +160,7 @@ def save_splits(splits: dict, out_dir: Path = PROCESSED_DIR) -> pd.DataFrame:
 
 
 def get_splits() -> dict:
-    """Điểm vào duy nhất cho mọi module: đọc, làm sạch và chia cùng 3 tập."""
+
     raw_df = load_raw()
     cleaned_df = clean(raw_df)
     return split_data(cleaned_df)

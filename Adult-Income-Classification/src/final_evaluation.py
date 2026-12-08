@@ -1,14 +1,4 @@
-"""PHASE 5–6 – Huấn luyện cuối trên Train+Validation và đánh giá Test MỘT LẦN.
 
-Chạy (từ thư mục gốc dự án):
-    python src/final_evaluation.py
-
-Nguyên tắc bảo vệ tập Test:
-- Cấu hình bị khóa cứng (LOCKED_CONFIGS) và phải khớp best_configs.json từ PHASE 4.
-- Preprocessing + mô hình chỉ fit trên Train+Validation (27.677 mẫu).
-- Dự đoán trên Test đúng MỘT lần với ngưỡng cố định 0.5.
-- Nếu final_predictions.csv đã tồn tại, script tự dừng để tránh đánh giá Test nhiều lần.
-"""
 import hashlib
 import json
 import logging
@@ -110,9 +100,9 @@ def sha256_file(path) -> str:
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 
-# ========================== BOOTSTRAP HELPERS =================================
+
 def stratified_bootstrap_indices(y, n_boot, seed):
-    """Sinh chỉ số lấy mẫu lại có hoàn lại, giữ nguyên số lượng mẫu mỗi lớp."""
+
     rng = np.random.default_rng(seed)
     pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
     for _ in range(n_boot):
@@ -123,12 +113,12 @@ def stratified_bootstrap_indices(y, n_boot, seed):
 
 
 def ci(a, level=0.95):
-    """Khoảng tin cậy percentile (mặc định 95%: phân vị 2.5% đến 97.5%)."""
+
     lo, hi = np.percentile(a, [100 * (1 - level) / 2, 100 * (1 + level) / 2])
     return float(lo), float(hi)
 
 
-# ========================== VẼ BIỂU ĐỒ TEST ==================================
+
 def plot_cm(name: str, cm: np.ndarray) -> None:
     fig, ax = plt.subplots(figsize=(4.2, 3.8))
     ConfusionMatrixDisplay(cm, display_labels=["<=50K", ">50K"]).plot(
@@ -230,9 +220,9 @@ def plot_bootstrap(diffs: dict) -> None:
     plt.close(fig)
 
 
-# ========================== 5 BƯỚC ĐÁNH GIÁ CUỐI ==============================
+
 def load_locked_data():
-    """Bước A: Xác nhận cấu hình khóa khớp PHASE 4 và đọc split đã khóa."""
+
     best = json.loads((METRICS_DIR / "best_configs.json").read_text(encoding="utf-8"))["best_configs"]
     for name, cfg in LOCKED_CONFIGS.items():
         assert best[name]["config"] == cfg, f"{name}: cấu hình khác PHASE 4"
@@ -263,7 +253,7 @@ def load_locked_data():
 
 
 def train_and_verify_models(Xtv, ytv) -> tuple[dict, dict]:
-    """Bước B: Huấn luyện mô hình cuối trên Train+Val và kiểm tra tái lập."""
+
     models, fit_info = {}, {}
 
     for name, cfg in LOCKED_CONFIGS.items():
@@ -274,7 +264,7 @@ def train_and_verify_models(Xtv, ytv) -> tuple[dict, dict]:
         model_path = MODEL_DIR / f"{name}_final.joblib"
         joblib.dump(model, model_path)
 
-        # Kiểm tra tái lập và load lại trên Train+Val (không dùng Test)
+
         model_refit = BUILDERS[name](**cfg).fit(Xtv, ytv)
         model_loaded = joblib.load(model_path)
         proba_tv = positive_proba(model, Xtv)
@@ -301,7 +291,7 @@ def train_and_verify_models(Xtv, ytv) -> tuple[dict, dict]:
 
 
 def _verify_preprocessing_fit_on_trainval(models: dict, Xtv, ytv) -> None:
-    """Đảm bảo encoder và các mốc rời rạc hóa được học từ Train+Validation."""
+
     cnb_pre = models["CategoricalNB"].pre_
     cnb_enc = cnb_pre.named_transformers_["cat"].named_steps["ordinal"].enc_
     dt_ohe = models["DecisionTree"].named_steps["pre"].named_transformers_["cat"].named_steps["onehot"]
@@ -318,7 +308,7 @@ def _verify_preprocessing_fit_on_trainval(models: dict, Xtv, ytv) -> None:
 
 
 def predict_test_once(models: dict, Xtv, Xte, test_df: pd.DataFrame, pred_path) -> dict:
-    """Bước C: Dự đoán trên Test ĐÚNG MỘT LẦN cho mỗi mô hình và lưu kết quả."""
+
     pred_table = pd.DataFrame({"row_index": test_df.index})
     pred_time = {}
 
@@ -333,7 +323,7 @@ def predict_test_once(models: dict, Xtv, Xte, test_df: pd.DataFrame, pred_path) 
         same_rate = np.mean(model.predict(Xtv) == (positive_proba(model, Xtv) >= 0.5).astype(int))
         log.info(f"{name}: predict() khớp proba>=0.5 trên Train+Val: {same_rate:.6f}")
 
-    # Nhãn thật của Test chỉ được gắn vào bảng SAU khi dự đoán xong
+
     pred_table.insert(1, "y_true", test_df[TARGET].to_numpy())
     pred_table.to_csv(pred_path, index=False)
     log.info(f"Đã dự đoán Test và lưu {pred_path.name} ({len(pred_table)} dòng)")
@@ -341,7 +331,7 @@ def predict_test_once(models: dict, Xtv, Xte, test_df: pd.DataFrame, pred_path) 
 
 
 def compute_test_metrics(pred_path, test_df: pd.DataFrame, models: dict, fit_info: dict, pred_time: dict):
-    """Đọc lại final_predictions.csv và tính toàn bộ metric + Confusion Matrix."""
+
     P = pd.read_csv(pred_path)
     assert P["row_index"].tolist() == test_df.index.tolist()
     y = P["y_true"].to_numpy()
@@ -384,7 +374,7 @@ def compute_test_metrics(pred_path, test_df: pd.DataFrame, models: dict, fit_inf
 
 
 def run_bootstrap_and_mcnemar(P: pd.DataFrame, y: np.ndarray, models: dict, metrics: dict, scores: dict):
-    """Bước D: Paired stratified bootstrap (5.000 lần) và kiểm định McNemar."""
+
     t0 = time.perf_counter()
     stats = {n: {"f1": [], "roc_auc": [], "pr_auc": []} for n in models}
 
@@ -466,7 +456,7 @@ def run_bootstrap_and_mcnemar(P: pd.DataFrame, y: np.ndarray, models: dict, metr
 
 
 def export_summary_and_plots(env, raw_hash, fit_info, pred_time, P, y, models, metrics, scores, diffs, b_, c_, mcnemar_p):
-    """Bước E: Lưu bảng so sánh Validation vs Test, vẽ các hình cuối và xuất final_run_info.json."""
+
     val_df = pd.read_csv(METRICS_DIR / "validation_comparison.csv", index_col=0)
     metric_keys = ["accuracy", "precision", "recall", "f1", "roc_auc", "pr_auc"]
     vt_rows = []

@@ -1,9 +1,4 @@
-"""FINAL SCIENTIFIC AUDIT – chỉ ĐỌC dữ liệu và kết quả đã lưu.
 
-Không import sklearn estimator, không load joblib, không fit/predict. Chỉ dùng hàm metric
-của sklearn trên saved predictions. Ghi kết quả vào results/reports/final_audit/ (thư mục mới).
-Chạy: python scripts/final_audit.py
-"""
 import hashlib
 import json
 import platform
@@ -27,11 +22,11 @@ MET = ROOT / "results" / "metrics"
 PRED = MET / "final_predictions.csv"
 SRC_FINAL = ROOT / "src" / "final_evaluation.py"
 REPORT_MD = ROOT / "results" / "reports" / "final_evaluation.md"
-RAW_HASH_PREFIX_RECORDED = "250e154ed75714ae"   # ghi nhận trong phiên PHASE 0–5 (16 ký tự đầu)
+RAW_HASH_PREFIX_RECORDED = "250e154ed75714ae"
 TARGET = "income"
 N_BOOT, SEED = 5000, 42
 
-checks = []           # (audit, item, status, evidence)
+checks = []
 inspected = set()
 
 
@@ -61,15 +56,15 @@ def main():
         sys.exit(f"DỪNG: {OUT} đã có nội dung – không ghi đè.")
     OUT.mkdir(parents=True, exist_ok=True)
     started = datetime.now().isoformat(timespec="seconds")
-    # Ghi lại hash mọi artifact TRƯỚC khi audit để chứng minh read-only
+
     frozen = [RAW, SPLIT, PRED, MET / "final_test_metrics.csv", MET / "bootstrap_confidence_intervals.csv",
               MET / "paired_model_comparison.csv", MET / "final_run_info.json", MET / "validation_vs_test.csv",
               MET / "best_configs.json", MET / "validation_comparison.csv", REPORT_MD,
               *sorted((ROOT / "results" / "models").rglob("*.joblib"))]
     hash_before = {p.relative_to(ROOT).as_posix(): sha(p) for p in frozen}
 
-    # ================= AUDIT 1 – DUPLICATE (14 đặc trưng) =================
-    # Đọc nguyên văn dạng chuỗi: không strip, không thay '?', không ép kiểu số.
+
+
     raw = read_csv(RAW, dtype=str, keep_default_na=False)
     feats = [c for c in raw.columns if c != TARGET]
     assert len(feats) == 14, feats
@@ -77,7 +72,7 @@ def main():
     assert split.row_index.is_unique and len(split) == len(raw)
     part = split.set_index("row_index")["split"].reindex(raw.index)
     assert part.notna().all()
-    sig = raw[feats].agg("\x1f".join, axis=1)          # khóa = 14 giá trị nguyên văn
+    sig = raw[feats].agg("\x1f".join, axis=1)
     gid = pd.Series(pd.factorize(sig)[0], index=raw.index)
     sizes = gid.map(gid.value_counts())
     dup = raw.loc[sizes > 1].copy()
@@ -112,10 +107,10 @@ def main():
         "n_cross_partition": int(da.cross_partition.sum()),
         "n_conflicting_cross_partition": int(da.conflicting_cross_partition.sum()),
     }
-    # Đối chiếu với khóa 15 cột (gồm income) – phương pháp split gốc
+
     sig15 = raw.agg("\x1f".join, axis=1)
     stats1["n_duplicate_signatures_15cols_raw"] = int((sig15.value_counts() > 1).sum())
-    # Kiểm tra độ nhạy: chuẩn hóa nhẹ (strip) có làm xuất hiện thêm nhóm không?
+
     sig_strip = raw[feats].apply(lambda s: s.str.strip()).agg("\x1f".join, axis=1)
     stats1["n_duplicate_signatures_14cols_stripped"] = int((sig_strip.value_counts() > 1).sum())
     print("AUDIT1", stats1)
@@ -133,13 +128,13 @@ def main():
         "PASS" if stats1["n_conflicting_cross_partition"] == 0 else "WARNING",
         f"{stats1['n_conflicting_cross_partition']} nhóm")
 
-    # ================= AUDIT 4a – SPLIT =================
+
     cnt = split.split.value_counts().to_dict()
     ok_cnt = cnt == {"train": 22793, "val": 4884, "test": 4884} and len(split) == 32561
     chk("4-Integrity", "Kích thước split", "PASS" if ok_cnt else "FAIL", f"{cnt}, tổng {len(split)}")
     chk("4-Integrity", "Split không overlap", "PASS" if split.row_index.is_unique else "FAIL",
         "row_index duy nhất; mỗi dòng đúng 1 split")
-    g15 = pd.Series(pd.factorize(sig15)[0], index=raw.index)  # khóa nguyên văn 15 cột
+    g15 = pd.Series(pd.factorize(sig15)[0], index=raw.index)
     gsets = {s: set(g15[part == s]) for s in ("train", "val", "test")}
     inter15 = {f"{a}&{b}": len(gsets[a] & gsets[b]) for a, b in [("train", "val"), ("train", "test"), ("val", "test")]}
     gsplit = split.groupby("dup_group")["split"].nunique()
@@ -154,7 +149,7 @@ def main():
     chk("4-Integrity", "Định nghĩa split & seed trong code", "PASS" if seed_ok else "WARNING",
         "data_loader.py: StratifiedGroupKFold, N_FOLDS=20, RANDOM_STATE=42" if seed_ok else "không tìm thấy đủ hằng số")
 
-    # ================= AUDIT 4b – PREDICTIONS & METRICS =================
+
     P = read_csv(PRED)
     test_idx = split.loc[split.split == "test", "row_index"]
     chk("4-Integrity", "Số dòng predictions", "PASS" if len(P) == 4884 else "FAIL", len(P))
@@ -200,7 +195,7 @@ def main():
                 " / ".join(map(str, rr["cm"])) in md
             chk("4-Integrity", f"{m}: số liệu xuất hiện trong final_evaluation.md", "PASS" if in_md else "FAIL", in_md)
 
-    # ================= AUDIT 2 – McNEMAR =================
+
     dt_ok = P.DecisionTree_pred.to_numpy() == y
     cnb_ok = P.CategoricalNB_pred.to_numpy() == y
     a = int((dt_ok & cnb_ok).sum()); b = int((dt_ok & ~cnb_ok).sum())
@@ -242,7 +237,7 @@ def main():
         "McNemar là phân tích BỔ SUNG, không định trước; chỉ so sánh Accuracy (không phải tiêu chí chọn mô hình F1). "
         "Cần trình bày là post-hoc/mô tả.")
 
-    # ================= AUDIT 3 – BOOTSTRAP =================
+
     code = {
         "n_boot_5000": "N_BOOT = 5000" in src,
         "seed_42": "BOOT_SEED = 42" in src and "np.random.default_rng(seed)" in src,
@@ -259,7 +254,7 @@ def main():
     }
     for k, v in code.items():
         chk("3-Bootstrap", f"Code: {k}", "PASS" if v else "FAIL", v)
-    # Tái tính độc lập từ saved predictions (cùng thuật toán sinh chỉ số, cài đặt lại tại đây)
+
     rng = np.random.default_rng(SEED)
     pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
     S = {m: {k: np.empty(N_BOOT) for k in ("f1", "roc_auc", "pr_auc")} for m in ("DecisionTree", "CategoricalNB", "GaussianNB")}
@@ -289,7 +284,7 @@ def main():
         lo, hi = np.percentile(dd, [2.5, 97.5])
         pt = recomputed["DecisionTree"][r.metric] - recomputed["CategoricalNB"][r.metric]
         worst_d = max(worst_d, abs(lo - r.ci95_low), abs(hi - r.ci95_high), abs(pt - r.point_difference))
-        # đối chứng: nếu KHÔNG ghép cặp (chỉ số độc lập) – chỉ để minh họa độ rộng
+
         diff_rows.append({"metric": r.metric, "point": pt, "lo": lo, "hi": hi, "csv_lo": r.ci95_low,
                           "csv_hi": r.ci95_high, "contains0": lo <= 0 <= hi, "share_gt0": (dd > 0).mean(),
                           "csv_contains0": bool(r.ci_contains_0)})
@@ -308,7 +303,7 @@ def main():
     chk("3-Bootstrap", "Phạm vi suy diễn của bootstrap", "WARNING",
         "Chỉ phản ánh biến thiên do mẫu Test; mô hình cố định (không tính biến thiên do huấn luyện/chia dữ liệu).")
 
-    # ================= AUDIT 4c – ARTIFACTS =================
+
     raw_hash = hash_before["data/raw/adult.csv"]
     chk("4-Integrity", "Checksum dataset gốc", "PASS" if raw_hash.startswith(RAW_HASH_PREFIX_RECORDED) else "FAIL",
         f"sha256={raw_hash}; khớp 16 ký tự đầu đã ghi nhận ({RAW_HASH_PREFIX_RECORDED}). "
@@ -343,12 +338,12 @@ def main():
         "PASS" if "splits.pop(\"test\")" in read_text(ROOT / "src" / "tuning.py") else "WARNING",
         "tuning.py loại Test ngay sau khi chia")
 
-    # read-only proof
+
     hash_after = {k: sha(ROOT / k) for k in hash_before}
     ro = hash_before == hash_after
     chk("Read-only", "Artifacts không đổi trong khi audit", "PASS" if ro else "FAIL", f"{len(hash_after)} file, hash trước = sau")
 
-    # ======= Ghi kết quả số để viết báo cáo =======
+
     out = {"started": started, "finished": datetime.now().isoformat(timespec="seconds"),
            "environment": {"platform": platform.platform(), "python": sys.version.split()[0],
                            "scikit_learn": sklearn.__version__, "pandas": pd.__version__, "numpy": np.__version__,

@@ -1,4 +1,4 @@
-"""Sinh notebooks/01_EDA.ipynb (chạy từ thư mục gốc dự án, sau đó execute bằng nbconvert)."""
+
 import nbformat as nbf
 
 nb = nbf.v4.new_notebook()
